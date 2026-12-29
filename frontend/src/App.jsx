@@ -76,6 +76,22 @@ function shiftDateString(dateStr, deltaDays) {
   return `${year}-${month}-${day}`;
 }
 
+function addMinutesToDateTime(dateStr, timeStr, minutesToAdd = 2) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) {
+    return { nextDate: dateStr, nextTime: timeStr };
+  }
+  const dt = new Date(y, m - 1, d, hh, mm + minutesToAdd);
+  const nextDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+    dt.getDate()
+  ).padStart(2, '0')}`;
+  const nextTime = `${String(dt.getHours()).padStart(2, '0')}:${String(
+    dt.getMinutes()
+  ).padStart(2, '0')}`;
+  return { nextDate, nextTime };
+}
+
 function formatDisplayTime(isoString) {
   if (!isoString) return '—';
   const parsed = new Date(isoString);
@@ -222,6 +238,9 @@ export default function App() {
         }
       );
       setPatientName('');
+      const { nextDate, nextTime } = addMinutesToDateTime(scheduleDate, scheduleTime, 2);
+      setScheduleDate(nextDate);
+      setScheduleTime(nextTime);
       if (scheduleDate === listDate) {
         fetchAppointments(listDate, { silent: true });
       }
