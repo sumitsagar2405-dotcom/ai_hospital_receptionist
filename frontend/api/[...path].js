@@ -5,19 +5,20 @@ const DEFAULT_BACKEND_URL = 'https://vapi-hospital-receptionist-api.onrender.com
 
 export default async function handler(req, res) {
   const backendBase = (process.env.BACKEND_URL || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
-  const pathSegments = Array.isArray(req.query.path)
+
+  // Resolve target path reliably from req.query.path or req.url
+  const incomingUrl = new URL(req.url || '/', 'http://localhost');
+  const pathFromUrl = incomingUrl.pathname.replace(/^\/api\/?/, '');
+  const pathSegments = Array.isArray(req.query?.path)
     ? req.query.path.join('/')
-    : req.query.path || '';
+    : req.query?.path || pathFromUrl;
+
   const targetUrl = new URL(`${backendBase}/${pathSegments}`);
 
-  // Forward any extra query parameters
-  for (const [key, value] of Object.entries(req.query)) {
+  // Forward query parameters from incoming URL
+  for (const [key, value] of incomingUrl.searchParams.entries()) {
     if (key === 'path') continue;
-    if (Array.isArray(value)) {
-      value.forEach((v) => targetUrl.searchParams.append(key, v));
-    } else if (value !== undefined) {
-      targetUrl.searchParams.set(key, String(value));
-    }
+    targetUrl.searchParams.append(key, value);
   }
 
   // Read raw request body
@@ -53,7 +54,8 @@ export default async function handler(req, res) {
         proxyRes.on('data', (c) => resChunks.push(c));
         proxyRes.on('end', () => {
           const responseBuffer = Buffer.concat(resChunks);
-          res.statusCode = proxyRes.statusCode || 502;
+          const status = proxyRes.statusCode || 502;
+          res.statusCode = status;
           if (proxyRes.headers['content-type']) {
             res.setHeader('Content-Type', proxyRes.headers['content-type']);
           }
@@ -66,7 +68,11 @@ export default async function handler(req, res) {
     proxyReq.on('error', (err) => {
       res.statusCode = 502;
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ detail: `Upstream error: ${err.message}` }));
+      res.end(
+        JSON.stringify({
+          detail: `Could not reach backend at ${backendBase}: ${err.message}`,
+        })
+      );
       resolve();
     });
 
